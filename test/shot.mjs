@@ -9,7 +9,7 @@ import puppeteer from 'puppeteer-core';
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createRequire } from 'node:module';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -20,7 +20,9 @@ const texDir = path.dirname(texFile);
 fs.mkdirSync(outDir, { recursive: true });
 // aux labels, bibliography and \\input tables, gathered exactly as the extension host does
 const project = createRequire(import.meta.url)('../lib/project.js');
-const external = await project.gatherExternal(texFile, fs.readFileSync(texFile, 'utf8'));
+// VS Code sends LF-normalized document offsets, including for CRLF files.
+const documentText = fs.readFileSync(texFile, 'utf8').replace(/\r\n/g, '\n');
+const external = await project.gatherExternal(texFile, documentText);
 
 const MIME = { '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.woff2': 'font/woff2', '.pdf': 'application/pdf', '.png': 'image/png', '.jpg': 'image/jpeg', '.html': 'text/html' };
 const server = http.createServer((req, res) => {
@@ -33,7 +35,7 @@ const server = http.createServer((req, res) => {
 ${dark ? '<style>:root{--tv-fg:#d4d4d4;--tv-bg:#1e1e1e;--tv-dim:#8b949e;--tv-accent:#58a6ff;--tv-sel:#264f78}</style>' : ''}
 </head><body class="${dark ? 'vscode-dark' : 'vscode-light'}"><div id="editor"></div>
 <script>
-window.__TV__ = { pdfModule: '/media/pdf.mjs', standardFonts: '/media/standard_fonts/' };
+window.__TV__ = { tikzModule: '/media/tikz-render.mjs', tikzRoot: location.origin + '/media/tikz', pdfModule: '/media/pdf.mjs', standardFonts: '/media/standard_fonts/' };
 // Mock host: keeps a document + version, applies edits like the extension does.
 window.__host = { text: window.__TEX__, version: 1, log: [], rejectNext: false };
 window.acquireVsCodeApi = () => ({
@@ -90,7 +92,7 @@ const logs = [];
 page.on('console', (m) => logs.push(`[${m.type()}] ${m.text()}`));
 page.on('pageerror', (e) => logs.push(`[pageerror] ${e.message}`));
 page.on('requestfailed', (r) => logs.push(`[requestfailed] ${r.url()}`));
-await page.evaluateOnNewDocument((t, ext) => { window.__TEX__ = t; window.__EXT__ = ext; }, fs.readFileSync(texFile, 'utf8'), external);
+await page.evaluateOnNewDocument((t, ext) => { window.__TEX__ = t; window.__EXT__ = ext; }, documentText, external);
 await page.goto(`http://127.0.0.1:${port}/`, { waitUntil: 'networkidle0' });
 await page.waitForFunction(() => window.__tv && window.__tv.view, { timeout: 10000 });
 await page.evaluate(() => document.fonts.ready);
@@ -121,7 +123,7 @@ const api = {
 const scenario = process.argv.find((a) => a.endsWith('.scenario.mjs'));
 try {
   if (scenario) {
-    await (await import(path.resolve(scenario))).default(api);
+    await (await import(pathToFileURL(path.resolve(scenario)).href)).default(api);
   } else {
     await api.shot('01-top');
     console.log(JSON.stringify(await api.state()));

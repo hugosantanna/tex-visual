@@ -108,6 +108,7 @@ class TexVisualProvider {
   config() {
     const c = vscode.workspace.getConfiguration('texVisual');
     return {
+      tikzPreview: c.get('tikzPreview', false),
       fontSize: c.get('fontSize', 16),
       fontFamily: c.get('fontFamily', ''),
       maxWidth: c.get('maxWidth', 46),
@@ -175,10 +176,10 @@ class TexVisualProvider {
     const media = (f) => webview.asWebviewUri(vscode.Uri.joinPath(this.context.extensionUri, 'media', f)).toString();
     const nonce = [...Array(32)].map(() => 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789'[Math.floor(Math.random() * 62)]).join('');
     const csp = webview.cspSource;
-    const boot = JSON.stringify({ pdfModule: media('pdf.mjs'), standardFonts: media('standard_fonts') + '/', config: this.config() });
+    const boot = JSON.stringify({ tikzModule: media('tikz-render.mjs'), tikzRoot: media('tikz'), pdfModule: media('pdf.mjs'), standardFonts: media('standard_fonts') + '/', config: this.config() });
     return `<!DOCTYPE html>
 <html lang="en"><head><meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src ${csp} data: blob:; style-src ${csp} 'unsafe-inline'; font-src ${csp} data:; script-src 'nonce-${nonce}' ${csp}; connect-src ${csp} data: blob:;">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src ${csp} data: blob:; style-src ${csp} 'unsafe-inline'; font-src ${csp} data:; worker-src blob:; script-src 'wasm-unsafe-eval' 'nonce-${nonce}' ${csp}; connect-src ${csp} data: blob:;">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <link rel="stylesheet" href="${media('katex.min.css')}">
 <link rel="stylesheet" href="${media('app.css')}">
@@ -202,7 +203,7 @@ class TexVisualProvider {
           if (off > 0) cursor = off;
         }
         panel.webview.postMessage({
-          type: 'init', text: normText(document), version: document.version, cursor,
+          type: 'init', externalPending: true, text: normText(document), version: document.version, cursor,
           baseUri: panel.webview.asWebviewUri(vscode.Uri.joinPath(document.uri, '..')).toString(),
           aux: {}, bib: {}, rootPreamble: '', inputs: {},
         });

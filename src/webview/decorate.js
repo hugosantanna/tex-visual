@@ -4,6 +4,7 @@ import { Decoration, WidgetType, EditorView, showTooltip } from '@codemirror/vie
 import { StateField, StateEffect } from '@codemirror/state';
 import { scan, number, softBreaks, LIST_ENVS, HIDE, HIDE_RAW, FLOATS, SUBFLOATS } from './latex.js';
 import { renderMath, texToHtml, tabularHtml, titleHtml, inputHtml, referencesHtml, macroHtml, wrapParts, setMacros, esc, withGlue, isMathError, colorAttrs } from './render.js';
+import { TikzWidget } from './tikz.js';
 import { FigureWidget } from './figures.js';
 
 // ------------------------------------------------------------------ state
@@ -27,7 +28,7 @@ export const externalField = StateField.define({
   create: () => ({ aux: {}, bib: {}, rootPreamble: '', inputs: {}, baseUri: '', gen: 0, assetGen: 0 }),
   update(v, tr) {
     for (const e of tr.effects) {
-      if (e.is(setExternal)) v = Object.assign({}, v, e.value, { gen: v.gen + 1 });
+      if (e.is(setExternal)) v = Object.assign({}, v, e.value, { gen: v.gen + 1, externalPending: false });
       if (e.is(assetsChanged)) v = Object.assign({}, v, { assetGen: v.assetGen + 1 });
     }
     return v;
@@ -669,6 +670,14 @@ function build(state) {
 
       case 'verb': {
         skip = t.to;
+        if (mode.tikzPreview && !ext.externalPending && t.env === 'tikzpicture' && !touch(t.from, t.to)) {
+          const picture = new TikzWidget(doc.sliceString(t.from, t.to), sc.meta.tikzSetup);
+          if (picture.ready) {
+            widget(t.from, t.to, picture, !!own(t.from, t.to));
+            break;
+          }
+          if (!picture.failed) rep(t.from, t.from, Decoration.widget({ widget: picture, side: -1 }));
+        }
         if (t.inline) mark(t.from, t.to, 'tv-src');
         else eachLine(t.from, t.to, (l) => addLine(l.from, 'tv-src-line'));
         break;

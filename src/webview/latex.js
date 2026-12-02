@@ -171,15 +171,18 @@ function readColorDef(text, name, i, meta) {
   const o = readOpt(text, i);
   const a = readReq(text, o ? o.to : i);
   if (!a) return;
-  let c = null;
+  let c = null, end;
   if (name === 'colorlet') {
     const o2 = readOpt(text, a.to), b = readReq(text, o2 ? o2.to : a.to);
+    end = b;
     c = b && findColor(arg(b), null, meta);
   } else {
     const b = readReq(text, a.to), v = b && readReq(text, b.to);
+    end = v;
     c = v && findColor(arg(v), arg(b), meta);
   }
   if (c) meta.colors[arg(a).trim()] = c;
+  return end;
 }
 
 /** Where the group or environment that text[i] is in ends: what a \color{…} written at i reaches. */
@@ -255,6 +258,7 @@ export function parsePreamble(src) {
     numberWithin: {}, graphicsPaths: [], bibFiles: [], crefNames: {}, the: {}, counters: {},
     textMacros: {}, wrapMacros: {}, colors: {}, svgnames: /\bsvgnames\b/.test(text), hlColor: null,
   };
+  const tikzSetup = [];
   const wraps = {};            // wrapping macros and their bodies
   let style = 'plain';
   const re = /\\([a-zA-Z]+)(\*?)/g;
@@ -284,6 +288,7 @@ export function parsePreamble(src) {
       }
       meta.defs.push({ name: macro, tex: `{${macro}}${nargs > 0 ? `[${nargs}]` : ''}{${body}}` });
       re.lastIndex = b.to;
+      tikzSetup.push(text.slice(at, b.to));
     } else if (name === 'def') {
       const mm = /^\s*(\\[a-zA-Z@]+)\s*((?:#\d)*)\s*\{/.exec(text.slice(after));
       if (!mm) continue;
@@ -291,6 +296,7 @@ export function parsePreamble(src) {
       if (k < 0) continue;
       const nargs = mm[2].length / 2;
       meta.defs.push({ name: mm[1], tex: `{${mm[1]}}${nargs ? `[${nargs}]` : ''}{${text.slice(bi + 1, k)}}` });
+      tikzSetup.push(text.slice(at, k + 1));
       re.lastIndex = k + 1;
     } else if (name === 'DeclareMathOperator') {
       const a = readReq(text, after), b = a && readReq(text, a.to);
@@ -355,7 +361,11 @@ export function parsePreamble(src) {
       const a = readReq(text, after);
       if (a) for (const f of text.slice(a.from + 1, a.to - 1).split(',')) if (f.trim()) meta.bibFiles.push(f.trim());
     } else if (COLOR_DEF.has(name)) {
-      readColorDef(text, name, after, meta);
+      const end = readColorDef(text, name, after, meta);
+      if (end) { tikzSetup.push(text.slice(at, end.to)); re.lastIndex = end.to; }
+    } else if (name === 'tikzset' || name === 'usetikzlibrary') {
+      const a = readReq(text, after);
+      if (a) { tikzSetup.push(text.slice(at, a.to)); re.lastIndex = a.to; }
     } else if (name === 'sethlcolor') {
       const a = readReq(text, after);
       if (a) meta.hlColor = text.slice(a.from + 1, a.to - 1);
@@ -365,6 +375,7 @@ export function parsePreamble(src) {
   // only now is every color known: a macro may use one that is defined after it
   if (meta.hlColor) meta.hlColor = cssColor(meta.hlColor, null, meta);
   for (const k in wraps) meta.wrapMacros[k] = wrapStyle(wraps[k], meta);
+  meta.tikzSetup = tikzSetup.join('\n');
   return meta;
 }
 

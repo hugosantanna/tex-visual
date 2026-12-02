@@ -19,6 +19,22 @@ await build({
   bundle: true, format: 'esm', minify: true, target: 'es2022', logLevel: 'error',
 });
 
+await build({
+  entryPoints: [path.join(root, 'src/webview/tikz-render.js')],
+  outfile: path.join(media, 'tikz-render.mjs'),
+  bundle: true, format: 'esm', minify: true, target: 'es2022',
+});
+const tikzDist = path.join(root, 'node_modules/@drgrice1/tikzjax/dist');
+for (const file of ['run-tex.js', 'core.dump.gz', 'tex.wasm.gz', 'tex_files', 'fonts']) {
+  fs.cpSync(path.join(tikzDist, file), path.join(media, 'tikz', file), { recursive: true });
+}
+
+const licenseDir = path.join(media, 'tikz/licenses');
+fs.cpSync(path.join(root, 'docs/tikz-licenses'), licenseDir, { recursive: true });
+for (const name of ['threads', 'observable-fns', 'pako']) {
+  fs.copyFileSync(path.join(root, 'node_modules', name, 'LICENSE'), path.join(licenseDir, name + '.txt'));
+}
+
 const katexDist = path.join(root, 'node_modules/katex/dist');
 fs.copyFileSync(path.join(katexDist, 'katex.min.css'), path.join(media, 'katex.min.css'));
 for (const f of fs.readdirSync(path.join(katexDist, 'fonts'))) {

@@ -38,7 +38,7 @@
     "package": "node build.mjs && vsce package --no-dependencies -o tex-visual.vsix",
     "install-local": "npm run package && code --install-extension tex-visual.vsix --force",
     "pretest": "node build.mjs",
-    "test": "node --test test/scan.test.mjs test/flow.test.mjs test/color.test.mjs test/table.test.mjs test/build.test.mjs test/project.test.mjs && node test/shot.mjs examples/demo.tex .shots test/demo.scenario.mjs && node test/shot.mjs examples/paper.tex .shots test/paper.scenario.mjs && node test/shot.mjs examples/paper.tex .shots test/lines.scenario.mjs && node test/shot.mjs examples/demo.tex .shots test/fuzz.scenario.mjs && node test/shot.mjs examples/paper.tex .shots test/fuzz.scenario.mjs",
+    "test": "node --test test/scan.test.mjs test/flow.test.mjs test/color.test.mjs test/table.test.mjs test/build.test.mjs test/project.test.mjs && node test/shot.mjs examples/demo.tex .shots test/demo.scenario.mjs && node test/shot.mjs examples/paper.tex .shots test/paper.scenario.mjs && node test/shot.mjs examples/paper.tex .shots test/lines.scenario.mjs && node test/shot.mjs examples/demo.tex .shots test/fuzz.scenario.mjs && node test/shot.mjs examples/paper.tex .shots test/fuzz.scenario.mjs && node test/shot.mjs test/tikz.tex .shots test/tikz.scenario.mjs",
     "test:e2e": "bash test/e2e/run.sh"
   },
   "contributes": {
@@ -213,6 +213,11 @@
           "type": "boolean",
           "default": true,
           "markdownDescription": "Compile when a file is saved from the visual editor, by running the LaTeX Workshop recipe (`latex-workshop.latex.recipes`). LaTeX Workshop itself builds only while a text editor is the active editor, so without this a save from the visual editor compiles nothing. Follows `latex-workshop.latex.autoBuild.run`: nothing is built when that is `never`."
+        },
+        "texVisual.tikzPreview": {
+          "type": "boolean",
+          "default": false,
+          "description": "Preview TikZ pictures using a bundled local renderer (experimental)."
         }
       }
     }
@@ -225,11 +230,13 @@
     "@codemirror/search": "^6.5.0",
     "@codemirror/state": "^6.5.0",
     "@codemirror/view": "^6.36.0",
+    "@drgrice1/tikzjax": "1.0.0-beta24",
     "@lezer/highlight": "^1.2.0",
     "@vscode/vsce": "^3.2.0",
     "esbuild": "^0.25.0",
     "katex": "^0.16.11",
     "pdfjs-dist": "^4.10.38",
-    "puppeteer-core": "^24.0.0"
+    "puppeteer-core": "^24.0.0",
+    "threads": "1.7.0"
   }
 }

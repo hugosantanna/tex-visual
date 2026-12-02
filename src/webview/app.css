@@ -234,3 +234,6 @@ span.tv-figure { display: inline-block; padding: 0; }
 .cm-editor .cm-button { background: var(--vscode-button-secondaryBackground, var(--tv-tint)); color: var(--vscode-button-secondaryForeground, var(--tv-fg)); border: 1px solid var(--tv-rule); border-radius: 3px; background-image: none; }
 .cm-editor .cm-searchMatch { background: color-mix(in srgb, #f5c400 45%, transparent); }
 .cm-editor .cm-searchMatch-selected { background: color-mix(in srgb, #ff8a00 60%, transparent); }
+
+.tv-tikz-marker { display: inline-block; width: 0; height: 1em; }
+.tv-tikz { max-width: 100%; height: auto; background: white; cursor: text; vertical-align: middle; }

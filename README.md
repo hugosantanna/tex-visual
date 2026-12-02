@@ -4,8 +4,7 @@
 
 A visual editor for LaTeX in VS Code, in the style of Overleaf's Visual Editor. You edit the real
 `.tex` source, and everything the cursor is not touching is shown rendered: math, headings,
-theorems, tables, figures, references and citations. Nothing is compiled, so it updates on every
-keystroke.
+theorems, tables, figures, references and citations. The view updates as you type.
 
 ![A LaTeX paper open in TeX Visual](docs/rendered.png)
 
@@ -146,7 +145,7 @@ first one), with the same placeholders, in the same folder. It follows
 say to the *TeX Visual* output channel, and LaTeX Workshop's PDF viewer reloads when the PDF
 changes. Turn it off with `texVisual.buildOnSave`.
 
-Rendering involves no TeX run. A small scanner in [`src/webview/latex.js`](src/webview/latex.js)
+The default rendering runs entirely in JavaScript. A small scanner in [`src/webview/latex.js`](src/webview/latex.js)
 tokenizes the file on each change (a couple of milliseconds for a typical paper) and
 [`src/webview/decorate.js`](src/webview/decorate.js) decides what to draw.
 
@@ -159,6 +158,7 @@ tokenizes the file on each change (a couple of milliseconds for a typical paper)
 | `texVisual.maxWidth` | `46` | width of the text column, in rem |
 | `texVisual.lineNumbers` | `true` | line numbers of the source in the left margin |
 | `texVisual.followCursor` | `true` | keep the visual editor and a text editor on the same file scrolled together |
+| `texVisual.tikzPreview` | `false` | render visible TikZ pictures locally (experimental) |
 | `texVisual.buildOnSave` | `true` | compile with the LaTeX Workshop recipe when a file is saved from the visual editor |
 
 Colors follow your VS Code theme, light or dark.
@@ -170,7 +170,12 @@ Colors follow your VS Code theme, light or dark.
 - Math is limited to what [KaTeX supports](https://katex.org/docs/supported.html). A formula it
   cannot parse is shown in red with the error as a tooltip. Macros with optional arguments are
   rendered with their default value.
-- TikZ, `verbatim`, listings and algorithm environments stay as source.
+- Enable `texVisual.tikzPreview` to draw `tikzpicture` blocks. Click a diagram to edit its source;
+  moving the cursor outside the block redraws it. The first visible picture loads a bundled
+  TikZJax worker. It uses supported TikZ libraries, styles, colors and command definitions from
+  the project preamble. Unsupported TeX packages, missing inputs, errors and timeouts leave
+  the source visible. The worker reads only its bundled resources.
+- `verbatim`, listings and algorithm environments stay as source.
 - Table editing changes what is in the cells and adds rows. Columns, rules and merged cells are
   changed in the source (`</>` on the table). An edit of an `\input` table is undone in that file,
   not from the document that includes it; a table a script generates is overwritten the next time

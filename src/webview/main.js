@@ -14,6 +14,7 @@ import {
 import { LIST_ENVS } from './latex.js';
 import { figureStats, invalidateAssets } from './figures.js';
 import { texComplete } from './complete.js';
+import { disableTikz, tikzError } from './tikz.js';
 import { lineNumbers } from './lines.js';
 
 const vscode = typeof acquireVsCodeApi === 'function' ? acquireVsCodeApi() : null;
@@ -218,6 +219,7 @@ const highlight = HighlightStyle.define([
 
 const darkCompartment = new Compartment();
 const linesCompartment = new Compartment();
+let tikzPreview = false;
 let showLines = true;      // texVisual.lineNumbers
 const isDark = () => /vscode-dark|vscode-high-contrast(?!-light)/.test(document.body.className) || document.body.dataset.theme === 'dark';
 
@@ -232,9 +234,9 @@ function create(msg) {
       EditorView.focusChangeEffect.of((_s, focusing) => setFocus.of(focusing)),
       externalField.init(() => ({
         aux: msg.aux || {}, bib: msg.bib || {}, rootPreamble: msg.rootPreamble || '', inputs: msg.inputs || {},
-        baseUri: msg.baseUri || '', gen: 0, assetGen: 0,
+        baseUri: msg.baseUri || '', externalPending: !!msg.externalPending, gen: 0, assetGen: 0,
       })),
-      modeField.init(() => ({ source: !!saved.source, preambleOpen: false })),
+      modeField.init(() => ({ source: !!saved.source, preambleOpen: false, tikzPreview })),
       parseField, decoField, mathTip,
       EditorView.lineWrapping,
       EditorState.allowMultipleSelections.of(true),
@@ -304,6 +306,9 @@ function debugState() {
     refs: [...root.querySelectorAll('.tv-ref')].map((n) => n.textContent),
     cites: [...root.querySelectorAll('.tv-cite')].map((n) => n.textContent),
     lineNumbers: [...root.querySelectorAll('.tv-lineno')].map((n) => Number(n.textContent)),
+    tikzError,
+    tikzPreview,
+    tikzPictures: Array.from(root.querySelectorAll('img.tv-tikz')).filter(img => img.complete && img.naturalWidth).length,
     figures: root.querySelectorAll('.tv-figure img').length,
     inputTables: root.querySelectorAll('.tv-tablewrap[data-input] .tv-table').length,
     references: root.querySelectorAll('.tv-refs-entry').length,
@@ -372,6 +377,11 @@ function applyConfig(cfg) {
   if (cfg.maxWidth) st.setProperty('--tv-width', cfg.maxWidth + 'rem');
   if (cfg.fontFamily) st.setProperty('--tv-font', cfg.fontFamily);
   else st.removeProperty('--tv-font');
+  if (tikzPreview !== !!cfg.tikzPreview) {
+    tikzPreview = !!cfg.tikzPreview;
+    if (!tikzPreview) disableTikz();
+    if (view) view.dispatch({ effects: setMode.of({ tikzPreview }) });
+  }
   const lines = cfg.lineNumbers !== false;
   if (lines !== showLines) {
     showLines = lines;

@@ -1,0 +1,15 @@
+\documentclass{article}
+\usepackage{tikz}
+\input{tikz-preamble}
+\begin{document}
+Start here.
+\begin{figure}
+\begin{tikzpicture}
+  \node[diagram box] (a) {\diagramlabel};
+  \node[diagram box, right=1cm of a] (b) {End};
+  \draw[->] (a) to[bend right] (b);
+\end{tikzpicture}
+\caption{Route}
+\end{figure}
+Finish here.
+\end{document}
