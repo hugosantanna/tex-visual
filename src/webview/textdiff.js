@@ -7,6 +7,7 @@ import { diff, Change } from '@codemirror/merge';
 // A command with its backslash, a number with its decimal point, a word, a run of white space, or one other character.
 const TOKEN = /\\[a-zA-Z@]+\*?|\d+(?:[.,]\d+)*|[\p{L}\p{N}_]+|\s+|[^]/gu;
 const LINE = /[^\n]*\n|[^\n]+$/g;
+const PARA = /\n[ \t]*\n/;
 const FIRST = 0x100, LAST = 0xd7ff;        // one character for each distinct piece, short of the surrogates
 
 /** The difference between two lists of strings, in items. Null when they hold more distinct strings than fit. */
@@ -47,8 +48,13 @@ function settle(changes, a) {
     const out = [changes[0]];
     for (let i = 1; i < changes.length; i++) {
       const p = out[out.length - 1], c = changes[i];
-      const kept = a.slice(p.toA, c.fromA).replace(/\s+/g, '').length;
-      if (kept <= Math.min(size(p), size(c))) { out[out.length - 1] = { fromA: p.fromA, toA: c.toA, fromB: p.fromB, toB: c.toB }; again = true; }
+      const gap = a.slice(p.toA, c.fromA), mid = gap.trim();
+      // pure whitespace merges (except paragraph breaks); a non-empty gap merges only if it is one short word inside a rewrite, never across a pure insertion
+      const merge = !mid
+        ? !PARA.test(gap)
+        : mid.length <= 8 && !/[\s.!?]/.test(mid) && p.toA > p.fromA && c.toA > c.fromA && (p.toB > p.fromB || c.toB > c.fromB) &&
+          mid.length <= Math.min(size(p), size(c)) && mid.length * 3 <= size(p) + size(c);
+      if (merge) { out[out.length - 1] = { fromA: p.fromA, toA: c.toA, fromB: p.fromB, toB: c.toB }; again = true; }
       else out.push(c);
     }
     changes = out;
@@ -59,7 +65,9 @@ function settle(changes, a) {
 /** The words that differ between a and b, which stand at baseA and baseB of the whole texts. */
 function words(a, b, baseA, baseB, out) {
   const ta = a.match(TOKEN) || [], tb = b.match(TOKEN) || [];
-  const d = pieces(ta, tb, { timeout: 200 });
+  // treat soft line breaks and spaces as equal before settle(), while keeping \n\n distinct
+  const key = (t) => (/^\s+$/.test(t) && !PARA.test(t) ? ' ' : t);
+  const d = pieces(ta.map(key), tb.map(key), { timeout: 200 });
   let found;
   if (d) {
     const oa = starts(ta), ob = starts(tb);

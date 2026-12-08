@@ -169,4 +169,47 @@ export default async function (t) {
   await page.evaluate(() => window.__tv.flush());
   await t.sleep(300);
   t.assert(await page.evaluate(() => window.__tv.view.state.doc.toString() === window.__host.text), 'editor and document in sync');
+
+  // scrolling to the bottom of a long paper with tall tables and short styled lines stays put
+  // (CodeMirror's measureTextSize must not sample a .tv-notes/.tv-abstract line and reset its height map)
+  const vp = page.viewport();
+  await page.setViewport({ width: 1200, height: 600, deviceScaleFactor: vp.deviceScaleFactor });
+  await page.evaluate(() => {
+    const table = (title, n) => '\\begin{table}\n\\caption{' + title + '}\n\\begin{tabular}{p{3cm}p{4cm}rr}\n\\toprule\nG & Desc & A & B \\\\\n\\midrule\n' +
+      Array.from({ length: n }, (_, i) => `Row ${i} & Very long wrapped description text that spans multiple visual lines inside the cell so the actual table height is much larger than estimated & 1.0 & 2.0 \\\\`).join('\n') +
+      '\n\\bottomrule\n\\end{tabular}\n\\end{table}\n';
+    let doc = '\\documentclass{article}\n\\begin{document}\n\\section{Intro}\nIntroductory paragraph long enough to exceed twenty characters.\n\n';
+    for (let i = 1; i <= 6; i++) {
+      doc += `\\section{Section ${i}}\n` + table(`Table ${i}: Long caption exceeding twenty characters`, 34 + i * 2);
+      if (i === 2) doc += '\\begin{table}\n\\begin{tablenotes}\nShort note.\n\\end{tablenotes}\n\\end{table}\n';
+    }
+    doc += '\nFinal sentence at the bottom of the paper.\n\\end{document}\n';
+    const v = window.__tv.view;
+    v.dispatch({ changes: { from: 0, to: v.state.doc.length, insert: doc }, selection: { anchor: 0 } });
+    v.scrollDOM.scrollTop = 0;
+  });
+  await t.sleep(300);
+  const lh0 = await page.evaluate(() => window.__tv.view.defaultLineHeight);
+  let maxTop = 0, jumped = false, lhDrifted = false, reached = false;
+  for (let step = 0; step < 60; step++) {
+    await page.evaluate(() => { window.__tv.view.scrollDOM.scrollTop += 500; });
+    await t.sleep(45);
+    const st = await page.evaluate(() => {
+      const v = window.__tv.view, s = v.scrollDOM;
+      return { top: s.scrollTop, sh: s.scrollHeight, ch: s.clientHeight, lh: v.defaultLineHeight, atEnd: v.viewport.to === v.state.doc.length };
+    });
+    if (Math.abs(st.lh - lh0) > 0.3) lhDrifted = true;
+    if (st.top < maxTop - 100) { jumped = true; break; }
+    maxTop = Math.max(maxTop, st.top);
+    if (st.top + st.ch >= st.sh - 5 && st.atEnd) { reached = true; break; }
+  }
+  await t.sleep(250);
+  const bottomVisible = await page.evaluate(() => {
+    const el = [...document.querySelectorAll('.cm-line')].find((e) => e.textContent.includes('Final sentence at the bottom'));
+    if (!el) return false;
+    const r = el.getBoundingClientRect();
+    return r.top >= 0 && r.bottom <= innerHeight;
+  });
+  await page.setViewport(vp);
+  t.assert(reached && bottomVisible && !jumped && !lhDrifted, `scrolling to bottom of a long paper stays at bottom (reached=${reached}, visible=${bottomVisible}, jumped=${jumped}, lhDrifted=${lhDrifted})`);
 }

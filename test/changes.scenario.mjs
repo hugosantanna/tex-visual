@@ -29,6 +29,11 @@ export default async function ({ page, goto, assert, sleep, shot, state }) {
   assert(c.lines.join() === l1 + ':mod' && c.bars.join() === 'mod', 'and a bar beside that line: ' + c.lines + ' ' + c.bars);
   const order = await page.evaluate(() => { const d = document.querySelector('del.tv-del'), i = document.querySelector('ins.tv-ins'); return !!(d.compareDocumentPosition(i) & Node.DOCUMENT_POSITION_FOLLOWING) && d.closest('.cm-line') === i.closest('.cm-line'); });
   assert(order, 'the struck words stand before the new ones, in the same paragraph');
+  const gap = await page.evaluate(() => {
+    const d = document.querySelector('del.tv-del'), i = document.querySelector('ins.tv-ins');
+    return i.getClientRects()[0].left - [...d.getClientRects()].at(-1).right;
+  });
+  assert(gap >= 2, 'replaced words have a visible gap between struck and added text: ' + gap);
   await shot('changes-words');
 
   // typing goes on being compared

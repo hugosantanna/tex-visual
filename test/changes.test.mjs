@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { EditorState } from '@codemirror/state';
-import { diffField, setDiffBase, changeList, changedLines } from '../src/webview/changes.js';
+import { diffField, setDiffBase, changeList, changedLines, removedHtml } from '../src/webview/changes.js';
 
 /** The changes from `before` (committed) to `after` (in the editor), as [removed, added] pairs. */
 function state(before, after) {
@@ -79,4 +79,29 @@ test('versions that are far apart are still compared passage by passage', () => 
   const rewritten = list.find((c) => c.ins.includes('Section 3 now says'));
   assert.ok(rewritten && rewritten.del.includes('Paragraph 3 is about wages and employment') && rewritten.ins.includes('at another length'),
     'a rewritten passage is the old one for the new one, not shreds of both: ' + JSON.stringify(rewritten));
+});
+
+test('multiple small edits in a paragraph stay separate', () => {
+  const before = 'Human working memory has stayed fixed. We show how this cognitive limit complements network, ecosystem, and data lock-in. Mastered defaults run effortlessly, whereas new tools share one budget.\n';
+  const after = 'Human working memory has a bounded capacity. We show how human cognitive boundary[note: working memory is bounded rather than fixed] complements network, ecosystem, and data lock-in[note: clarify what complement means here]. Mastered defaults run effortlessly[note: rephrase mastered defaults for clarity], whereas new tools share one budget.\n';
+  assert.deepEqual(pairs(before, after), [
+    ['stayed fixed', 'a bounded capacity'],
+    ['this', 'human'],
+    ['limit', 'boundary[note: working memory is bounded rather than fixed]'],
+    ['', '[note: clarify what complement means here]'],
+    ['', '[note: rephrase mastered defaults for clarity]'],
+  ]);
+  assert.deepEqual(pairs('The first sentence has an old\nword in the middle of\na wrapped paragraph here.\n', 'The first sentence has a new word\nin the middle of a\nwrapped paragraph here.\n'),
+    [['an old', 'a new']]);
+  assert.deepEqual(pairs('The big the cat.\n', 'The red the dog.\n'), [['big', 'red'], ['cat', 'dog']]);
+  assert.deepEqual(pairs('We show this\\footnote{a}.\n', 'We show that\\footnote{a}.\n'), [['this', 'that']]);
+});
+
+test('removed fragments with unclosed braces still render', () => {
+  assert.equal(removedHtml('\\textbf{very strong ', {}), '<strong>very strong </strong>');
+  assert.equal(removedHtml('strong} and \\emph{clear}', {}), 'strong and <em>clear</em>');
+  assert.equal(removedHtml('\\textbf{', {}), '\\textbf{');
+  assert.equal(removedHtml('}', {}), '}');
+  assert.equal(removedHtml('foo $x + 1', {}), 'foo $x + 1');
+  assert.equal(removedHtml('\\begin{itemize} a', {}), '\\begin{itemize} a');
 });

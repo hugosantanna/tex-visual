@@ -51,10 +51,10 @@ export function wholeWords(changes, a, b) {
     let { fromA, toA, fromB, toB } = changes[i];
     const prev = out[out.length - 1], floor = prev ? prev.toA : 0, ceil = i + 1 < changes.length ? changes[i + 1].fromA : a.length;
     if (wordAt(a, fromA - 1) && ((toA > fromA && wordAt(a, fromA)) || (toB > fromB && wordAt(b, fromB)))) {
-      while (fromA > floor && fromB > 0 && wordAt(a, fromA - 1)) { fromA--; fromB--; }
+      while (fromA > floor && fromB > 0 && wordAt(a, fromA - 1)) { fromA--; fromB--; if (a[fromA] === '\\') break; }
     }
-    if (wordAt(a, toA) && ((toA > fromA && wordAt(a, toA - 1)) || (toB > fromB && wordAt(b, toB - 1)))) {
-      while (toA < ceil && toB < b.length && wordAt(a, toA)) { toA++; toB++; }
+    if (a[toA] !== '\\' && wordAt(a, toA) && ((toA > fromA && wordAt(a, toA - 1)) || (toB > fromB && wordAt(b, toB - 1)))) {
+      while (toA < ceil && toB < b.length && a[toA] !== '\\' && wordAt(a, toA)) { toA++; toB++; }
     }
     if (prev && fromA <= prev.toA && fromB <= prev.toB) { prev.toA = Math.max(prev.toA, toA); prev.toB = Math.max(prev.toB, toB); }
     else out.push({ fromA, toA, fromB, toB });
@@ -124,36 +124,40 @@ export function changedLines(state) {
 
 // ------------------------------------------------------------------ on the page
 
-/** Whether a piece of source can be drawn by itself: its groups and its math are closed. */
+/** Close unclosed groups and drop stray '}' so a fragment can be drawn; null for environments or unclosed math. */
 function whole(s) {
-  if (/\\(begin|end)\b/.test(s)) return false;
-  let depth = 0, math = 0;
+  if (/\\(begin|end)\b/.test(s)) return null;
+  let depth = 0, math = 0, out = '';
   for (let i = 0; i < s.length; i++) {
     const ch = s[i];
-    if (ch === '\\') i++;
-    else if (ch === '{') depth++;
-    else if (ch === '}') { if (--depth < 0) return false; }
+    if (ch === '\\') { out += s.slice(i, i + 2); i++; continue; }
+    if (ch === '{') depth++;
+    else if (ch === '}') { if (depth === 0) continue; depth--; }
     else if (ch === '$') math++;
+    out += ch;
   }
-  return depth === 0 && math % 2 === 0;
+  return math % 2 === 0 ? out + '}'.repeat(depth) : null;
 }
 
 /** Text that was removed, as it would have read; as source when it is a fragment that cannot be drawn. */
-function removedHtml(text, ctx) {
+export function removedHtml(text, ctx) {
   let t = text.replace(/[ \t]*\n[ \t]*\n\s*/g, ' ¶ ').replace(/\s+/g, ' ');
   if (t.length > 1500) t = t.slice(0, 900) + ' … ' + t.slice(-400);       // a section that went: its start and its end
-  else if (whole(t)) {
-    try { const html = texToHtml(t, ctx); if (html) return html; } catch (_e) { /* as source, below */ }
+  else {
+    const src = whole(t);
+    if (src) {
+      try { const html = texToHtml(src, ctx); if (html && /\S/.test(html.replace(/<[^>]*>/g, ''))) return html; } catch (_e) { /* as source, below */ }
+    }
   }
   return esc(t);
 }
 
 class Removed extends WidgetType {
-  constructor(text, ctx) { super(); this.text = text; this.ctx = ctx; }
-  eq(o) { return o.text === this.text; }
+  constructor(text, ctx, sep = false) { super(); this.text = text; this.ctx = ctx; this.sep = sep; }
+  eq(o) { return o.text === this.text && o.sep === this.sep; }
   toDOM() {
     const el = document.createElement('del');
-    el.className = 'tv-del';
+    el.className = this.sep ? 'tv-del tv-del-sep' : 'tv-del';
     el.title = 'Removed since the commit';
     el.innerHTML = removedHtml(this.text, this.ctx);
     return el;
@@ -210,8 +214,10 @@ function buildDeco(state) {
       out.push(Decoration.widget({ widget: c.para === 'split' ? new Break() : new Removed('\n\n', ctx), side: -1 }).range(c.from));
       continue;
     }
-    if (!BLANK.test(c.del)) out.push(Decoration.widget({ widget: new Removed(c.del, ctx), side: -1 }).range(c.from));
-    if (c.to > c.from && !BLANK.test(c.ins)) out.push(INS.range(c.from, c.to));
+    const hasIns = c.to > c.from && !BLANK.test(c.ins);
+    // CodeMirror puts a cm-widgetBuffer between <del> and <ins>, so the gap lives on <del> itself
+    if (!BLANK.test(c.del)) out.push(Decoration.widget({ widget: new Removed(c.del, ctx, hasIns && !/\s$/.test(c.del) && !/^\s/.test(c.ins)), side: -1 }).range(c.from));
+    if (hasIns) out.push(INS.range(c.from, c.to));
   }
   for (const [key, say] of marked) {
     const [f, t] = key.split(',').map(Number);

@@ -491,6 +491,10 @@ const STYLE_CLASS = {
 const HIDE_INLINE = Decoration.replace({});
 const HIDE_BLOCK = Decoration.replace({ block: true });
 const JOIN = Decoration.replace({ widget: new JoinWidget() });
+// CodeMirror measures its default line height by picking the first short plain-text .cm-line in
+// the viewport. Wrapping text on styled lines keeps it from mistaking a heading, note or abstract
+// line for body text, which would otherwise reset the height map and jump the scroll position.
+const STYLED_LINE = Decoration.mark({ tagName: 'span' });
 const OWN_LINE = /(^| )tv-(src-line|pre|comment-line|h)[ |]/;   // line classes (in a lineKey) that never run into their neighbours
 const markCache = Object.create(null);
 const markDeco = (cls) => markCache[cls] || (markCache[cls] = Decoration.mark({ class: cls }));
@@ -1120,6 +1124,10 @@ function build(state) {
     if (li.cls.length) attrs.class = li.cls.join(' ');
     if (li.indent) attrs.style = `--tv-indent:${li.indent}`;
     out.push(Decoration.line({ attributes: attrs }).range(from));
+    if (li.cls.length) {
+      const l = doc.lineAt(from);
+      if (l.to > l.from) out.push(STYLED_LINE.range(l.from, l.to));
+    }
   }
   return Decoration.set(out, true);
 }
